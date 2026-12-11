@@ -16,8 +16,9 @@ digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 if manifest:
     doc = json.loads(pathlib.Path(manifest).read_text())
 else:
-    template = pathlib.Path(config).read_text().split("-- flatpak-binary/manifest.json.tmpl --\n", 1)[1]
-    doc = json.loads(template.replace("{{ json .Asset.URL }}", json.dumps("https://example.invalid/local.zip")).replace("{{ json .Asset.SHA256 }}", json.dumps(digest)).replace("{{ .Version }}", "0.0.0").replace("{{ .ReleaseDate }}", datetime.date.today().isoformat()))
+    import yaml
+    template = pathlib.Path(config).read_text().split("-- flatpak-binary/manifest.json.yaml.tmpl --\n", 1)[1]
+    doc = yaml.safe_load(template.replace("{{ json .Asset.URL }}", json.dumps("https://example.invalid/local.zip")).replace("{{ json .Asset.SHA256 }}", json.dumps(digest)).replace("{{ .Version }}", "0.0.0").replace("{{ .ReleaseDate }}", datetime.date.today().isoformat()))
 source = doc["modules"][-1]["sources"][0]
 assert source["type"] == "archive" and source["sha256"] == digest, "Release ZIP hash mismatch"
 source.pop("url")
@@ -31,6 +32,7 @@ flatpak build-bundle repo lemmy.flatpak "$id" master
 flatpak install --user --noninteractive ./lemmy.flatpak
 flatpak info --user "$id"
 flatpak run --user --command=sh "$id" -ec '
+  test -f /app/lib/lemmy_notify/lib/libcnativeapi.so
   for binary in /app/lib/lemmy_notify/lemmy_notify /app/lib/lemmy_notify/lib/*.so; do
     echo "Checking $binary"
     # Plugins are loaded by the Flutter runner, whose $ORIGIN/lib search path
@@ -50,6 +52,6 @@ xvfb-run -a dbus-run-session -- bash -ec '
     sleep 1
     kill -0 "$pid"
   done
-  ! grep -Ei "error while loading shared libraries|symbol lookup error" gui.log
+  ! grep -Ei "error while loading shared libraries|symbol lookup error|Couldn.t resolve native function|Failed to load dynamic library|Unhandled Exception" gui.log
 '
 flatpak uninstall --user --noninteractive "$id"

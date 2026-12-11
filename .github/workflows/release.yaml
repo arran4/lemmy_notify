@@ -159,9 +159,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Stage Flatpak package metadata from the draft release
-        uses: arran4/pull-packager@v0.0.10
+        uses: arran4/pull-packager@v0.0.14
         with:
-          version: v0.0.10
+          version: v0.0.14
           mode: release
           tag: ${{ github.ref_name }}
           targets: flatpak
@@ -182,9 +182,9 @@ jobs:
           test -s candidate/com.arran4.lemmy.notification.lemmy_notify-flatpak-app.json
           test -s candidate/pull-packager-index.json
       - name: Attach verified Flatpak metadata
-        uses: arran4/pull-packager@v0.0.10
+        uses: arran4/pull-packager@v0.0.14
         with:
-          version: v0.0.10
+          version: v0.0.14
           mode: release
           tag: ${{ github.ref_name }}
           targets: flatpak

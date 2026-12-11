@@ -13,61 +13,90 @@ Flatpak producer configuration. The manifest reuses the Linux ZIP from the exist
     }
   }
 }
--- flatpak-binary/manifest.json.tmpl --
-{
-  "app-id": "com.arran4.lemmy.notification.lemmy_notify",
-  "runtime": "org.gnome.Platform",
-  "runtime-version": "50",
-  "sdk": "org.gnome.Sdk",
-  "command": "lemmy_notify",
-  "finish-args": [
-    "--share=ipc",
-    "--share=network",
-    "--socket=wayland",
-    "--socket=fallback-x11",
-    "--device=dri",
-    "--talk-name=org.kde.StatusNotifierWatcher",
-    "--talk-name=org.freedesktop.Notifications",
-    "--talk-name=org.freedesktop.secrets"
-  ],
-  "modules": [
-    {
-      "name": "lemmy_notify",
-      "buildsystem": "simple",
-      "build-commands": [
-        "bundle=$(find release -type f -name lemmy_notify -print); test -f \"$bundle\"; root=$(dirname \"$bundle\"); test -f \"$root/lib/libflutter_linux_gtk.so\"; test -f \"$root/data/icudtl.dat\"; install -d /app/lib/lemmy_notify; cp -a \"$root/.\" /app/lib/lemmy_notify/",
-        "chmod 755 /app/lib/lemmy_notify/lemmy_notify",
-        "install -Dm755 launch.sh /app/bin/lemmy_notify",
-        "install -Dm644 com.arran4.lemmy.notification.lemmy_notify.desktop /app/share/applications/com.arran4.lemmy.notification.lemmy_notify.desktop",
-        "install -Dm644 com.arran4.lemmy.notification.lemmy_notify.metainfo.xml /app/share/metainfo/com.arran4.lemmy.notification.lemmy_notify.metainfo.xml",
-        "python3 -c 'import struct,pathlib,shutil; p=pathlib.Path(\"/app/lib/lemmy_notify/data/flutter_assets/images/tray_icon.png\"); w,h=struct.unpack(\">II\",p.read_bytes()[16:24]); assert w==h and w in (64,128,256,512,1024), (w,h); out=pathlib.Path(\"/app/share/icons/hicolor\")/f\"{w}x{h}\"/\"apps\"/\"com.arran4.lemmy.notification.lemmy_notify.png\"; out.parent.mkdir(parents=True,exist_ok=True); shutil.copyfile(p,out)'"
-      ],
-      "sources": [
-        {
-          "type": "archive",
-          "url": {{ json .Asset.URL }},
-          "sha256": {{ json .Asset.SHA256 }},
-          "strip-components": 0,
-          "dest": "release"
-        },
-        {
-          "type": "script",
-          "dest-filename": "launch.sh",
-          "commands": [
-            "exec /app/lib/lemmy_notify/lemmy_notify \"$@\""
-          ]
-        },
-        {
-          "type": "inline",
-          "dest-filename": "com.arran4.lemmy.notification.lemmy_notify.desktop",
-          "contents": "[Desktop Entry]\nType=Application\nName=Lemmy Notify\nComment=Monitor Lemmy messages and posts\nExec=lemmy_notify\nIcon=com.arran4.lemmy.notification.lemmy_notify\nTerminal=false\nCategories=Network;Utility;\n"
-        },
-        {
-          "type": "inline",
-          "dest-filename": "com.arran4.lemmy.notification.lemmy_notify.metainfo.xml",
-          "contents": "<component type=\"desktop-application\"><id>com.arran4.lemmy.notification.lemmy_notify</id><name>Lemmy Notify</name><summary>Monitor Lemmy messages and subscribed communities</summary><metadata_license>CC0-1.0</metadata_license><project_license>AGPL-3.0-only</project_license><description><p>Monitor unread messages and new posts in your Lemmy communities from a desktop status indicator.</p></description><launchable type=\"desktop-id\">com.arran4.lemmy.notification.lemmy_notify.desktop</launchable><url type=\"homepage\">https://github.com/arran4/lemmy_notify</url><releases><release version=\"{{ .Version }}\" date=\"{{ .ReleaseDate }}\"/></releases><content_rating type=\"oars-1.1\"/></component>"
-        }
-      ]
-    }
-  ]
-}
+-- flatpak-binary/manifest.json.yaml.tmpl --
+app-id: com.arran4.lemmy.notification.lemmy_notify
+runtime: org.gnome.Platform
+runtime-version: "50"
+sdk: org.gnome.Sdk
+command: lemmy_notify
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
+modules:
+  - name: lemmy_notify
+    buildsystem: simple
+    build-commands:
+      - |
+        set -eu
+        bundle=$(find release -type f -name lemmy_notify -print)
+        test -f "$bundle"
+        root=$(dirname "$bundle")
+        test -f "$root/lib/libflutter_linux_gtk.so"
+        test -f "$root/lib/libcnativeapi.so"
+        test -f "$root/data/icudtl.dat"
+        install -d /app/lib/lemmy_notify
+        cp -a "$root/." /app/lib/lemmy_notify/
+      - chmod 755 /app/lib/lemmy_notify/lemmy_notify
+      - install -Dm755 launch.sh /app/bin/lemmy_notify
+      - install -Dm644 com.arran4.lemmy.notification.lemmy_notify.desktop /app/share/applications/com.arran4.lemmy.notification.lemmy_notify.desktop
+      - install -Dm644 com.arran4.lemmy.notification.lemmy_notify.metainfo.xml /app/share/metainfo/com.arran4.lemmy.notification.lemmy_notify.metainfo.xml
+      - python3 install-icon.py
+    sources:
+      - type: archive
+        url: {{ json .Asset.URL }}
+        sha256: {{ json .Asset.SHA256 }}
+        strip-components: 0
+        dest: release
+      - type: script
+        dest-filename: launch.sh
+        commands:
+          - exec /app/lib/lemmy_notify/lemmy_notify "$@"
+      - type: inline
+        dest-filename: install-icon.py
+        contents: |
+          import pathlib
+          import shutil
+          import struct
+
+          icon = pathlib.Path("/app/lib/lemmy_notify/data/flutter_assets/images/tray_icon.png")
+          w, h = struct.unpack(">II", icon.read_bytes()[16:24])
+          assert w == h and w in (64, 128, 256, 512, 1024), (w, h)
+          out = pathlib.Path("/app/share/icons/hicolor") / f"{w}x{h}" / "apps" / "com.arran4.lemmy.notification.lemmy_notify.png"
+          out.parent.mkdir(parents=True, exist_ok=True)
+          shutil.copyfile(icon, out)
+      - type: inline
+        dest-filename: com.arran4.lemmy.notification.lemmy_notify.desktop
+        contents: |
+          [Desktop Entry]
+          Type=Application
+          Name=Lemmy Notify
+          Comment=Monitor Lemmy messages and posts
+          Exec=lemmy_notify
+          Icon=com.arran4.lemmy.notification.lemmy_notify
+          Terminal=false
+          Categories=Network;Utility;
+      - type: inline
+        dest-filename: com.arran4.lemmy.notification.lemmy_notify.metainfo.xml
+        contents: |
+          <component type="desktop-application">
+            <id>com.arran4.lemmy.notification.lemmy_notify</id>
+            <name>Lemmy Notify</name>
+            <summary>Monitor Lemmy messages and subscribed communities</summary>
+            <metadata_license>CC0-1.0</metadata_license>
+            <project_license>AGPL-3.0-only</project_license>
+            <description>
+              <p>Monitor unread messages and new posts in your Lemmy communities from a desktop status indicator.</p>
+            </description>
+            <launchable type="desktop-id">com.arran4.lemmy.notification.lemmy_notify.desktop</launchable>
+            <url type="homepage">https://github.com/arran4/lemmy_notify</url>
+            <releases>
+              <release version="{{ .Version }}" date="{{ .ReleaseDate }}"/>
+            </releases>
+            <content_rating type="oars-1.1"/>
+          </component>
