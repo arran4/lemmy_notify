@@ -23,7 +23,9 @@ void main() async {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.enableTray = true});
+
+  final bool enableTray;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +43,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
       ),
       themeMode: ThemeMode.system,
-      home: MyHomePage(),
+      home: MyHomePage(enableTray: enableTray),
     );
   }
 }

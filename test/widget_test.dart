@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemmy_notify/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,15 +25,6 @@ void main() {
           return null;
         });
 
-    // Mock tray_manager
-    const MethodChannel trayManagerChannel = MethodChannel('tray_manager');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(trayManagerChannel, (
-          MethodCall methodCall,
-        ) async {
-          return null;
-        });
-
     // Mock flutter_secure_storage
     const MethodChannel secureStorageChannel = MethodChannel(
       'plugins.it_nomads.com/flutter_secure_storage',
@@ -47,7 +38,7 @@ void main() {
   });
 
   testWidgets('Smoke test: App renders', (WidgetTester tester) async {
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(const MyApp(enableTray: false));
     expect(find.byType(MaterialApp), findsOneWidget);
     await tester.pumpAndSettle();
   });

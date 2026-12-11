@@ -12,7 +12,9 @@ import '../widgets/clickable_link.dart';
 import 'settings_page.dart';
 
 class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key});
+  const MyHomePage({super.key, this.enableTray = true});
+
+  final bool enableTray;
 
   @override
   State<MyHomePage> createState() => _MyHomePageState();
@@ -53,7 +55,7 @@ class _MyHomePageState extends State<MyHomePage> implements WindowListener {
     windowManager.setPreventClose(true);
     windowManager.addListener(this);
     lemmyClient = createLemmyClient();
-    initSystemTray();
+    if (widget.enableTray) initSystemTray();
     initTimer();
     SharedPreferences.getInstance()
         .then((prefs) => prefs.getBool('openMinimizedToSystemTray') ?? false)
