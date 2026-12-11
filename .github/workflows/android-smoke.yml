@@ -1,0 +1,26 @@
+name: Android build smoke test
+on:
+  pull_request:
+    branches: [main]
+    paths: ['android/**', '.fvmrc', '.github/workflows/android-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - run: flutter build appbundle --release
