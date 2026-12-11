@@ -96,6 +96,14 @@ jobs:
         with:
           distribution: zulu
           java-version: '21'
+      - name: Ensure unzip is available for Flutter setup
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null 2>&1; then
+            choco install unzip -y --no-progress
+          fi
+          command -v unzip
       - uses: subosito/flutter-action@v2
         with:
           cache: true
