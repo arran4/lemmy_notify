@@ -25,6 +25,8 @@ finish-args:
   - --socket=wayland
   - --socket=fallback-x11
   - --device=dri
+  # Native SNI implementation acquires org.kde.StatusNotifierItem-<pid>-<id>.
+  - --own-name=org.kde.*
   - --talk-name=org.kde.StatusNotifierWatcher
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.freedesktop.secrets
