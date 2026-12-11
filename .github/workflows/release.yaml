@@ -158,6 +158,29 @@ jobs:
       - macos
     steps:
       - uses: actions/checkout@v4
+      - name: Attach Flatpak package metadata to the draft release
+        uses: arran4/pull-packager@v0.0.10
+        with:
+          version: v0.0.10
+          mode: release
+          tag: ${{ github.ref_name }}
+          targets: flatpak
+          upload: 'true'
+      - name: Verify Flatpak from the actual draft release ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder dbus-daemon xvfb xauth
+          tmp=$(mktemp -d)
+          gh release download "$GITHUB_REF_NAME" --pattern '*-linux.zip' --dir "$tmp"
+          shopt -s nullglob
+          archives=("$tmp"/*-linux.zip)
+          test "${#archives[@]}" -eq 1
+          dbus-run-session -- bash scripts/test-flatpak.sh "${archives[0]}" candidate/com.arran4.lemmy.notification.lemmy_notify-flatpak-manifest.json
+          test -s candidate/com.arran4.lemmy.notification.lemmy_notify-flatpak-app.json
+          test -s candidate/pull-packager-index.json
       - name: No longer draft
         run: |
           gh release edit "$(echo ${GITHUB_REF#refs/tags/})" --draft=false
