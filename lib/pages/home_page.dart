@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:lemmy_api_client/v3.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:window_manager/window_manager.dart';
+
 import '../widgets/clickable_link.dart';
 import 'settings_page.dart';
 
@@ -16,8 +18,7 @@ class MyHomePage extends StatefulWidget {
   State<MyHomePage> createState() => _MyHomePageState();
 }
 
-class _MyHomePageState extends State<MyHomePage>
-    implements WindowListener {
+class _MyHomePageState extends State<MyHomePage> implements WindowListener {
   TrayIcon? _trayIcon;
   Menu? _trayMenu;
   int? newPostsCount;
@@ -31,10 +32,12 @@ class _MyHomePageState extends State<MyHomePage>
   String iconNewMessages = Platform.isWindows
       ? 'images/tray_icon_new_messages.ico'
       : 'images/tray_icon_new_messages.png';
-  String iconDefault =
-      Platform.isWindows ? 'images/tray_icon.ico' : 'images/tray_icon.png';
-  String currentIcon =
-      Platform.isWindows ? 'images/tray_icon.ico' : 'images/tray_icon.png';
+  String iconDefault = Platform.isWindows
+      ? 'images/tray_icon.ico'
+      : 'images/tray_icon.png';
+  String currentIcon = Platform.isWindows
+      ? 'images/tray_icon.ico'
+      : 'images/tray_icon.png';
   String? status;
   String? detailedStatusMessage;
   String? lastError;
@@ -55,20 +58,22 @@ class _MyHomePageState extends State<MyHomePage>
     SharedPreferences.getInstance()
         .then((prefs) => prefs.getBool('openMinimizedToSystemTray') ?? false)
         .then((value) {
-      if (!value) {
-        windowManager.show();
-        windowManager.focus();
-      }
-    });
+          if (!value) {
+            windowManager.show();
+            windowManager.focus();
+          }
+        });
   }
 
   Future<LemmyApiV3?> createLemmyClient() async {
     try {
       // Load user preferences
-      final String? serverUrl = await SharedPreferences.getInstance()
-          .then((prefs) => prefs.getString('serverUrl') ?? '');
-      final String? username = await SharedPreferences.getInstance()
-          .then((prefs) => prefs.getString('username') ?? '');
+      final String? serverUrl = await SharedPreferences.getInstance().then(
+        (prefs) => prefs.getString('serverUrl') ?? '',
+      );
+      final String? username = await SharedPreferences.getInstance().then(
+        (prefs) => prefs.getString('username') ?? '',
+      );
       final String? password = await secureStorage.read(key: 'password');
 
       if (!mounted) return null;
@@ -83,8 +88,9 @@ class _MyHomePageState extends State<MyHomePage>
       // Set up the Lemmy API client with user preferences
       LemmyApiV3 client = LemmyApiV3(serverUrl);
       if (password != null) {
-        authResponse = await client
-            .run(Login(usernameOrEmail: username, password: password));
+        authResponse = await client.run(
+          Login(usernameOrEmail: username, password: password),
+        );
       }
 
       if (!mounted) return null;
@@ -163,10 +169,12 @@ class _MyHomePageState extends State<MyHomePage>
 
   Future<void> initTimer() async {
     final prefs = await SharedPreferences.getInstance();
-    final int timerInterval = prefs.getInt('timerInterval') ??
+    final int timerInterval =
+        prefs.getInt('timerInterval') ??
         5; // Default timer interval is 5 minutes
-    updateTimer =
-        Timer.periodic(Duration(minutes: timerInterval), (Timer timer) {
+    updateTimer = Timer.periodic(Duration(minutes: timerInterval), (
+      Timer timer,
+    ) {
       checkForUpdates();
     });
   }
@@ -187,8 +195,9 @@ class _MyHomePageState extends State<MyHomePage>
         return AlertDialog(
           title: const Text('Settings'),
           content: SettingsPage(
-              savedResults: saveSettings,
-              eventStream: eventStreamController.stream),
+            savedResults: saveSettings,
+            eventStream: eventStreamController.stream,
+          ),
           actions: [
             TextButton(
               onPressed: () {
@@ -227,16 +236,20 @@ class _MyHomePageState extends State<MyHomePage>
         detailedStatusMessage = 'Checking...';
       });
       // Fetch new posts
-      posts = await client.run(GetPosts(
+      posts = await client.run(
+        GetPosts(
           auth: authResponse?.jwt,
           type: ListingType.all,
-          sort: SortType.newComments));
+          sort: SortType.newComments,
+        ),
+      );
 
       if (!mounted) return;
 
       // Fetch new messages
-      final PrivateMessagesResponse messages = await client
-          .run(GetPrivateMessages(unreadOnly: true, auth: authResponse?.jwt));
+      final PrivateMessagesResponse messages = await client.run(
+        GetPrivateMessages(unreadOnly: true, auth: authResponse?.jwt),
+      );
 
       if (!mounted) return;
 
@@ -257,7 +270,8 @@ class _MyHomePageState extends State<MyHomePage>
         } else {
           currentIcon = iconDefault;
         }
-        detailedStatusMessage = 'Status: Update Successful\n'
+        detailedStatusMessage =
+            'Status: Update Successful\n'
             'New Posts: $newPostsCount (Delta: ${newPostsCount! - oldPostsCount}), '
             'New Messages: $newMessagesCount (Delta: ${newMessagesCount! - oldMessagesCount})\n'
             'Lemmy Instance: ${siteResponse?.siteView.site.name}';
@@ -380,19 +394,19 @@ class _MyHomePageState extends State<MyHomePage>
           ),
           Center(child: Text('New Posts: ${newPostsCount ?? 'initializing'}')),
           Center(
-              child:
-                  Text('New Messages: ${newMessagesCount ?? 'initializing'}')),
+            child: Text('New Messages: ${newMessagesCount ?? 'initializing'}'),
+          ),
           const SizedBox(height: 16),
           const Center(
-              child: Text(
-            "Some New Posts:",
-            style: TextStyle(
-              decoration: TextDecoration.underline,
+            child: Text(
+              "Some New Posts:",
+              style: TextStyle(decoration: TextDecoration.underline),
             ),
-          )),
-          for (PostView post in ((posts?.posts ?? [])
-              .where((PostView post) => !post.read)
-              .toList()))
+          ),
+          for (PostView post
+              in ((posts?.posts ?? [])
+                  .where((PostView post) => !post.read)
+                  .toList()))
             Row(
               children: [
                 const Text('* '),
@@ -406,15 +420,15 @@ class _MyHomePageState extends State<MyHomePage>
             ),
           const SizedBox(height: 16),
           const Center(
-              child: Text(
-            "Some Posts with unread comments:",
-            style: TextStyle(
-              decoration: TextDecoration.underline,
+            child: Text(
+              "Some Posts with unread comments:",
+              style: TextStyle(decoration: TextDecoration.underline),
             ),
-          )),
-          for (PostView post in ((posts?.posts ?? [])
-              .where((PostView post) => post.unreadComments > 0)
-              .toList()))
+          ),
+          for (PostView post
+              in ((posts?.posts ?? [])
+                  .where((PostView post) => post.unreadComments > 0)
+                  .toList()))
             Row(
               children: [
                 const Text('* '),
@@ -432,8 +446,12 @@ class _MyHomePageState extends State<MyHomePage>
     );
   }
 
-  void saveSettings(String serverUrl, String username, int timerInterval,
-      String? password) async {
+  void saveSettings(
+    String serverUrl,
+    String username,
+    int timerInterval,
+    String? password,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     // Save user preferences
     await prefs.setString('serverUrl', serverUrl);
