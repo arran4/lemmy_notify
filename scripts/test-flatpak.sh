@@ -33,7 +33,9 @@ flatpak info --user "$id"
 flatpak run --user --command=sh "$id" -ec '
   for binary in /app/lib/lemmy_notify/lemmy_notify /app/lib/lemmy_notify/lib/*.so; do
     echo "Checking $binary"
-    result=$(ldd "$binary")
+    # Plugins are loaded by the Flutter runner, whose $ORIGIN/lib search path
+    # is not inherited when ldd inspects a plugin as a standalone ELF.
+    result=$(LD_LIBRARY_PATH="/app/lib/lemmy_notify/lib:${LD_LIBRARY_PATH:-/app/lib}" ldd "$binary")
     printf "%s\n" "$result"
     if printf "%s\n" "$result" | grep -q "not found"; then exit 1; fi
   done
