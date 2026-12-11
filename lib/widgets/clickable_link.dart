@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 class ClickableLink extends StatelessWidget {
@@ -10,8 +10,11 @@ class ClickableLink extends StatelessWidget {
   final String? linkUrlStr;
   final String? linkTitle;
 
-  const ClickableLink(
-      {super.key, required this.linkUrlStr, required this.linkTitle});
+  const ClickableLink({
+    super.key,
+    required this.linkUrlStr,
+    required this.linkTitle,
+  });
 
   @override
   Widget build(BuildContext context) {

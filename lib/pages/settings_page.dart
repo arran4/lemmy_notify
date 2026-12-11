@@ -1,16 +1,24 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 typedef SettingsPageSavedResultsFunc = void Function(
-    String serverUrl, String username, int timerInterval, String? password);
+  String serverUrl,
+  String username,
+  int timerInterval,
+  String? password,
+);
 
 class SettingsPage extends StatefulWidget {
   final SettingsPageSavedResultsFunc? savedResults;
   final Stream<String> eventStream;
 
-  const SettingsPage(
-      {super.key, required this.eventStream, required this.savedResults});
+  const SettingsPage({
+    super.key,
+    required this.eventStream,
+    required this.savedResults,
+  });
 
   @override
   State<StatefulWidget> createState() {
@@ -28,7 +36,7 @@ class _SettingsPageState extends State<SettingsPage> {
       setState(() {
         openMinimizedToSystemTray =
             prefs.getBool('openMinimizedToSystemTray') ??
-                openMinimizedToSystemTray;
+            openMinimizedToSystemTray;
         serverController.text = prefs.getString('serverUrl') ?? '';
         usernameController.text = prefs.getString('username') ?? '';
         passwordController.text = '';
@@ -48,57 +56,61 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<String>(
-        stream: widget.eventStream,
-        builder: (BuildContext context, AsyncSnapshot<String> snapshot) {
-          if (snapshot.hasData && snapshot.data == "save") {
-            if (widget.savedResults != null) {
-              String? pwd;
-              if (passwordController.text.isNotEmpty) {
-                pwd = passwordController.text;
-              }
-              widget.savedResults!(
-                  serverController.text,
-                  usernameController.text,
-                  int.parse(timerIntervalController.text),
-                  pwd);
+      stream: widget.eventStream,
+      builder: (BuildContext context, AsyncSnapshot<String> snapshot) {
+        if (snapshot.hasData && snapshot.data == "save") {
+          if (widget.savedResults != null) {
+            String? pwd;
+            if (passwordController.text.isNotEmpty) {
+              pwd = passwordController.text;
             }
+            widget.savedResults!(
+              serverController.text,
+              usernameController.text,
+              int.parse(timerIntervalController.text),
+              pwd,
+            );
           }
-          return Column(
-            children: [
-              TextField(
-                controller: serverController,
-                decoration:
-                    const InputDecoration(labelText: 'Lemmy Server URL'),
+        }
+        return Column(
+          children: [
+            TextField(
+              controller: serverController,
+              decoration: const InputDecoration(labelText: 'Lemmy Server URL'),
+            ),
+            TextField(
+              controller: usernameController,
+              decoration: const InputDecoration(labelText: 'Username'),
+            ),
+            TextField(
+              controller: passwordController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Password'),
+            ),
+            TextField(
+              controller: timerIntervalController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Timer Interval (minutes)',
               ),
-              TextField(
-                controller: usernameController,
-                decoration: const InputDecoration(labelText: 'Username'),
-              ),
-              TextField(
-                controller: passwordController,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Password'),
-              ),
-              TextField(
-                controller: timerIntervalController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    labelText: 'Timer Interval (minutes)'),
-              ),
-              CheckboxListTile(
-                value: openMinimizedToSystemTray,
-                title: const Text('Open minimized to system tray'),
-                onChanged: (bool? value) async {
-                  final prefs = SharedPreferences.getInstance();
-                  await (await prefs)
-                      .setBool('openMinimizedToSystemTray', value ?? false);
-                  setState(() {
-                    openMinimizedToSystemTray = value ?? false;
-                  });
-                },
-              ),
-            ],
-          );
-        });
+            ),
+            CheckboxListTile(
+              value: openMinimizedToSystemTray,
+              title: const Text('Open minimized to system tray'),
+              onChanged: (bool? value) async {
+                final prefs = SharedPreferences.getInstance();
+                await (await prefs).setBool(
+                  'openMinimizedToSystemTray',
+                  value ?? false,
+                );
+                setState(() {
+                  openMinimizedToSystemTray = value ?? false;
+                });
+              },
+            ),
+          ],
+        );
+      },
+    );
   }
 }

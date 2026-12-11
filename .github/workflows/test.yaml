@@ -20,13 +20,16 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libappindicator3-dev libjsoncpp-dev libnotify-dev libsecret-1-dev
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev libjsoncpp-dev libnotify-dev libsecret-1-dev
 
       - name: Get packages
         run: flutter pub get
 
       - name: Format
-        run: dart format --output=none --set-exit-if-changed .
+        run: |
+          dart format .
+          git diff -- '*.dart'
+          git diff --exit-code -- '*.dart'
 
       - name: Analyze
         run: flutter analyze
@@ -35,4 +38,15 @@ jobs:
         run: flutter test
 
       - name: Build Linux desktop (release smoke test)
-        run: flutter build linux --release
+        run: |
+          flutter build linux --release
+          test -f build/linux/x64/release/bundle/lib/libcnativeapi.so
+
+      - name: Verify native Flatpak package
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder dbus-daemon xvfb xauth python3-dbus python3-gi gnome-keyring libsecret-tools zip python3-yaml
+          tmp=$(mktemp -d)
+          (cd build/linux/x64/release/bundle && zip -qr "$tmp/lemmy_notify-linux.zip" .)
+          dbus-run-session -- bash scripts/test-flatpak.sh "$tmp/lemmy_notify-linux.zip"
