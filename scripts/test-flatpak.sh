@@ -5,6 +5,7 @@ archive=$(realpath "${1:?Linux ZIP path}")
 manifest=${2:-}
 if [[ -n "$manifest" ]]; then manifest=$(realpath "$manifest"); fi
 config=$(realpath .pull-packaging.txtar)
+export SNI_WATCHER="$(realpath scripts/test-status-notifier.py)"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 id=com.arran4.lemmy.notification.lemmy_notify
@@ -44,14 +45,32 @@ flatpak run --user --command=sh "$id" -ec '
 '
 xvfb-run -a dbus-run-session -- bash -ec '
   id=com.arran4.lemmy.notification.lemmy_notify
+  printf "%s" ci-only-password | gnome-keyring-daemon --unlock
+  printf "%s" ci-only-probe | secret-tool store --label="CI probe" purpose flatpak-ci
+  test "$(secret-tool lookup purpose flatpak-ci)" = ci-only-probe
+  secret-tool clear purpose flatpak-ci
+  /usr/bin/python3 "$SNI_WATCHER" >watcher.log 2>&1 &
+  watcher_pid=$!
+  trap "kill $watcher_pid 2>/dev/null || true; cat watcher.log" EXIT
+  for i in $(seq 1 20); do
+    if gdbus call --session --dest org.kde.StatusNotifierWatcher --object-path /StatusNotifierWatcher --method org.freedesktop.DBus.Properties.Get org.kde.StatusNotifierWatcher ProtocolVersion >/dev/null 2>&1; then
+      break
+    fi
+    kill -0 "$watcher_pid"
+    sleep 1
+  done
+  gdbus call --session --dest org.kde.StatusNotifierWatcher --object-path /StatusNotifierWatcher --method org.freedesktop.DBus.Properties.Get org.kde.StatusNotifierWatcher ProtocolVersion
   flatpak run --user --nosocket=wayland --socket=x11 --env=LIBGL_ALWAYS_SOFTWARE=1 "$id" >gui.log 2>&1 &
   pid=$!
-  trap "flatpak kill $id || true; cat gui.log; kill $pid 2>/dev/null || true" EXIT
+  trap "flatpak kill $id || true; cat gui.log; kill $pid $watcher_pid 2>/dev/null || true; cat watcher.log" EXIT
   # This is a tray app; it need not have a visible window at startup.
   for i in $(seq 1 20); do
     sleep 1
     kill -0 "$pid"
   done
-  ! grep -Ei "error while loading shared libraries|symbol lookup error|Couldn.t resolve native function|Failed to load dynamic library|Unhandled Exception" gui.log
+  registered=$(gdbus call --session --dest org.kde.StatusNotifierWatcher --object-path /StatusNotifierWatcher --method org.freedesktop.DBus.Properties.Get org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems)
+  printf "%s\n" "$registered"
+  grep -Eq "org.kde.StatusNotifierItem-[0-9]+-[0-9]+" <<< "$registered"
+  ! grep -Ei "terminate called|error while loading shared libraries|symbol lookup error|Couldn.t resolve native function|Failed to load dynamic library|Unhandled Exception" gui.log
 '
 flatpak uninstall --user --noninteractive "$id"

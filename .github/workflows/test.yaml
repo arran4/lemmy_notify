@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder dbus-daemon xvfb xauth zip python3-yaml
+          sudo apt-get install -y flatpak flatpak-builder dbus-daemon xvfb xauth python3-dbus python3-gi gnome-keyring libsecret-tools zip python3-yaml
           tmp=$(mktemp -d)
           (cd build/linux/x64/release/bundle && zip -qr "$tmp/lemmy_notify-linux.zip" .)
           dbus-run-session -- bash scripts/test-flatpak.sh "$tmp/lemmy_notify-linux.zip"
