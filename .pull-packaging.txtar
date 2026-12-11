@@ -1,0 +1,233 @@
+Flatpak producer configuration. The manifest reuses the Linux ZIP from the existing release workflow.
+Ayatana dependency modules and patches adapted from flathub/shared-modules at 34add58f536223b780a3c9f077980cdaa51fc81f (inlined to transport a self-contained manifest). Source pins are retained.
+-- config.json --
+{
+  "name": "lemmy_notify",
+  "license": "AGPL-3.0-only",
+  "targets": {
+    "flatpak": {
+      "id": "com.arran4.lemmy.notification.lemmy_notify",
+      "branch": "stable",
+      "flatpak-assets": {
+        "x86_64": "*-linux.zip"
+      }
+    }
+  }
+}
+-- flatpak-binary/manifest.json.tmpl --
+{
+  "app-id": "com.arran4.lemmy.notification.lemmy_notify",
+  "runtime": "org.gnome.Platform",
+  "runtime-version": "50",
+  "sdk": "org.gnome.Sdk",
+  "command": "lemmy_notify",
+  "finish-args": [
+    "--share=ipc",
+    "--share=network",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--device=dri",
+    "--talk-name=org.kde.StatusNotifierWatcher",
+    "--talk-name=org.freedesktop.Notifications",
+    "--talk-name=org.freedesktop.secrets"
+  ],
+  "modules": [
+    {
+      "name": "libayatana-appindicator",
+      "buildsystem": "cmake-ninja",
+      "cleanup": [
+        "/include",
+        "/lib/pkgconfig"
+      ],
+      "config-opts": [
+        "-DENABLE_BINDINGS_MONO=NO",
+        "-DENABLE_BINDINGS_VALA=NO",
+        "-DENABLE_GTKDOC=NO"
+      ],
+      "modules": [
+        {
+          "name": "intltool",
+          "cleanup": [
+            "*"
+          ],
+          "sources": [
+            {
+              "type": "archive",
+              "url": "https://launchpad.net/intltool/trunk/0.51.0/+download/intltool-0.51.0.tar.gz",
+              "mirror-urls": [
+                "https://sources.suse.com/SUSE:SLE-15-SP7:Update:BCI/000product/ca527df4d03bf96a67854a8ed2f0c64b/INCLUDED/SUSE:SLE-15-SP6:GA::intltool::45f77273c3f2ef792fa697b444183beb/intltool-0.51.0.tar.gz",
+                "https://mirror-hk.koddos.net/lfs/lfs-packages/12.0/intltool-0.51.0.tar.gz",
+                "https://gstreamer.freedesktop.org/src/mirror/intltool-0.51.0.tar.gz"
+              ],
+              "sha256": "67c74d94196b153b774ab9f89b2fa6c6ba79352407037c8c14d5aeb334e959cd"
+            },
+            {
+              "type": "inline",
+              "dest-filename": "intltool-perl5.26-regex-fixes.patch",
+              "contents": "Description: Escape \"{\", to prevent complaints from perl 5.22 and 5.26\nAuthor: Roderich Schupp <roderich.schupp@gmail.com>\nAuthor: gregor herrmann <gregoa@debian.org>\nBug-Debian: https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=788705\nBug-Debian: https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=826471\nBug-Upstream: https://bugs.launchpad.net/intltool/+bug/1490906\n\nIndex: intltool-0.51.0/intltool-update.in\n===================================================================\n--- intltool-0.51.0.orig/intltool-update.in\t2017-07-23 17:24:35.113169465 +0200\n+++ intltool-0.51.0/intltool-update.in\t2017-07-23 17:24:35.109169052 +0200\n@@ -1062,13 +1062,13 @@\n \t}\n     }\n \n-    if ($str =~ /^(.*)\\${?([A-Z_]+)}?(.*)$/)\n+    if ($str =~ /^(.*)\\$\\{?([A-Z_]+)}?(.*)$/)\n     {\n \tmy $rest = $3;\n \tmy $untouched = $1;\n \tmy $sub = \"\";\n         # Ignore recursive definitions of variables\n-        $sub = $varhash{$2} if defined $varhash{$2} and $varhash{$2} !~ /\\${?$2}?/;\n+        $sub = $varhash{$2} if defined $varhash{$2} and $varhash{$2} !~ /\\$\\{?$2}?/;\n \n \treturn SubstituteVariable (\"$untouched$sub$rest\");\n     }\n@@ -1190,10 +1190,10 @@\n \t$name    =~ s/\\(+$//g;\n \t$version =~ s/\\(+$//g;\n \n-\t$varhash{\"PACKAGE_NAME\"} = $name if (not $name =~ /\\${?AC_PACKAGE_NAME}?/);\n-\t$varhash{\"PACKAGE\"} = $name if (not $name =~ /\\${?PACKAGE}?/);\n-\t$varhash{\"PACKAGE_VERSION\"} = $version if (not $name =~ /\\${?AC_PACKAGE_VERSION}?/);\n-\t$varhash{\"VERSION\"} = $version if (not $name =~ /\\${?VERSION}?/);\n+\t$varhash{\"PACKAGE_NAME\"} = $name if (not $name =~ /\\$\\{?AC_PACKAGE_NAME}?/);\n+\t$varhash{\"PACKAGE\"} = $name if (not $name =~ /\\$\\{?PACKAGE}?/);\n+\t$varhash{\"PACKAGE_VERSION\"} = $version if (not $name =~ /\\$\\{?AC_PACKAGE_VERSION}?/);\n+\t$varhash{\"VERSION\"} = $version if (not $name =~ /\\$\\{?VERSION}?/);\n     }\n \n     if ($conf_source =~ /^AC_INIT\\(([^,\\)]+),([^,\\)]+)[,]?([^,\\)]+)?/m)\n@@ -1219,11 +1219,11 @@\n \t$version =~ s/\\(+$//g;\n         $bugurl  =~ s/\\(+$//g if (defined $bugurl);\n \n-\t$varhash{\"PACKAGE_NAME\"} = $name if (not $name =~ /\\${?AC_PACKAGE_NAME}?/);\n-\t$varhash{\"PACKAGE\"} = $name if (not $name =~ /\\${?PACKAGE}?/);\n-\t$varhash{\"PACKAGE_VERSION\"} = $version if (not $name =~ /\\${?AC_PACKAGE_VERSION}?/);\n-\t$varhash{\"VERSION\"} = $version if (not $name =~ /\\${?VERSION}?/);\n-        $varhash{\"PACKAGE_BUGREPORT\"} = $bugurl if (defined $bugurl and not $bugurl =~ /\\${?\\w+}?/);\n+\t$varhash{\"PACKAGE_NAME\"} = $name if (not $name =~ /\\$\\{?AC_PACKAGE_NAME}?/);\n+\t$varhash{\"PACKAGE\"} = $name if (not $name =~ /\\$\\{?PACKAGE}?/);\n+\t$varhash{\"PACKAGE_VERSION\"} = $version if (not $name =~ /\\$\\{?AC_PACKAGE_VERSION}?/);\n+\t$varhash{\"VERSION\"} = $version if (not $name =~ /\\$\\{?VERSION}?/);\n+        $varhash{\"PACKAGE_BUGREPORT\"} = $bugurl if (defined $bugurl and not $bugurl =~ /\\$\\{?\\w+}?/);\n     }\n \n     # \\s makes this not work, why?\n"
+            },
+            {
+              "type": "shell",
+              "commands": [
+                "patch -p1 < intltool-perl5.26-regex-fixes.patch"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "libdbusmenu",
+          "buildsystem": "autotools",
+          "build-options": {
+            "cflags": "-Wno-error"
+          },
+          "cleanup": [
+            "*.la",
+            "/include",
+            "/lib/pkgconfig",
+            "/libexec",
+            "/share/doc",
+            "/share/gtk-doc"
+          ],
+          "config-opts": [
+            "--with-gtk=3",
+            "--disable-dumper",
+            "--disable-static",
+            "--disable-tests",
+            "--disable-gtk-doc",
+            "--enable-introspection=no",
+            "--disable-vala"
+          ],
+          "sources": [
+            {
+              "type": "archive",
+              "url": "https://launchpad.net/libdbusmenu/16.04/16.04.0/+download/libdbusmenu-16.04.0.tar.gz",
+              "mirror-urls": [
+                "https://sources.suse.com/SUSE:SLFO:Main:Build/libdbusmenu/a5b3e4717f09f90f9cd5568a5f933e8d/libdbusmenu-16.04.0.tar.gz",
+                "https://mirror.math.princeton.edu/pub/frugalware/frugalware-2.1/source/xlib/libdbusmenu/libdbusmenu-16.04.0.tar.gz",
+                "https://ftp.fr.openbsd.org/pub/OpenBSD/distfiles/libdbusmenu-16.04.0.tar.gz"
+              ],
+              "sha256": "b9cc4a2acd74509435892823607d966d424bd9ad5d0b00938f27240a1bfa878a"
+            },
+            {
+              "type": "inline",
+              "dest-filename": "0001-Fix-HAVE_VALGRIND-AM_CONDITIONAL.patch",
+              "contents": "From 729546c51806a1b3ea6cb6efb7a115b1baa811f1 Mon Sep 17 00:00:00 2001\nFrom: =?UTF-8?q?Stefan=20Br=C3=BCns?= <stefan.bruens@rwth-aachen.de>\nDate: Mon, 18 Nov 2019 19:58:53 +0100\nSubject: [PATCH 1/1] Fix HAVE_VALGRIND AM_CONDITIONAL\n\nThe AM_CONDITIONAL should also be run with --disable-tests, otherwise\nHAVE_VALGRIND is undefined.\n---\n configure    | 4 ++--\n configure.ac | 2 +-\n 2 files changed, 3 insertions(+), 3 deletions(-)\n\ndiff --git a/configure b/configure\nindex 831a3bb..8913b9b 100644\n--- a/configure\n+++ b/configure\n@@ -14801,6 +14801,8 @@ else\n         { $as_echo \"$as_me:${as_lineno-$LINENO}: result: yes\" >&5\n $as_echo \"yes\" >&6; }\n \thave_valgrind=yes\n+fi\n+\n fi\n  if test \"x$have_valgrind\" = \"xyes\"; then\n   HAVE_VALGRIND_TRUE=\n@@ -14811,8 +14813,6 @@ else\n fi\n \n \n-fi\n-\n \n \n \ndiff --git a/configure.ac b/configure.ac\nindex ace54d1..cbd38a6 100644\n--- a/configure.ac\n+++ b/configure.ac\n@@ -120,8 +120,8 @@ PKG_CHECK_MODULES(DBUSMENUTESTS,  json-glib-1.0 >= $JSON_GLIB_REQUIRED_VERSION\n                                   [have_tests=yes]\n )\n PKG_CHECK_MODULES(DBUSMENUTESTSVALGRIND, valgrind, have_valgrind=yes, have_valgrind=no)\n-AM_CONDITIONAL([HAVE_VALGRIND], [test \"x$have_valgrind\" = \"xyes\"])\n ])\n+AM_CONDITIONAL([HAVE_VALGRIND], [test \"x$have_valgrind\" = \"xyes\"])\n \n AC_SUBST(DBUSMENUTESTS_CFLAGS)\n AC_SUBST(DBUSMENUTESTS_LIBS)\n-- \n2.46.2\n\n"
+            },
+            {
+              "type": "shell",
+              "commands": [
+                "patch -p1 < 0001-Fix-HAVE_VALGRIND-AM_CONDITIONAL.patch"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ayatana-ido",
+          "buildsystem": "cmake-ninja",
+          "cleanup": [
+            "/include",
+            "/lib/pkgconfig"
+          ],
+          "config-opts": [
+            "-DENABLE_INTROSPECTION=OFF"
+          ],
+          "sources": [
+            {
+              "type": "git",
+              "url": "https://github.com/AyatanaIndicators/ayatana-ido.git",
+              "tag": "0.10.4",
+              "commit": "f968079b09e2310fefc3fc307359025f1c74b3eb",
+              "x-checker-data": {
+                "type": "git",
+                "tag-pattern": "^([\\d.]+)$"
+              }
+            },
+            {
+              "type": "inline",
+              "dest-filename": "0001-Make-introspection-configurable.patch",
+              "contents": "From 8a09e6ad33c58c017c0c8fd756da036fc39428ea Mon Sep 17 00:00:00 2001\nFrom: Alexander Koskovich <akoskovich@pm.me>\nDate: Sun, 29 Sep 2024 13:47:54 -0400\nSubject: [PATCH 1/1] Make introspection configurable\n\n---\n CMakeLists.txt     | 1 +\n src/CMakeLists.txt | 4 ++++\n 2 files changed, 5 insertions(+)\n\ndiff --git a/CMakeLists.txt b/CMakeLists.txt\nindex 0e13fcd..f3e9ec0 100644\n--- a/CMakeLists.txt\n+++ b/CMakeLists.txt\n@@ -12,6 +12,7 @@ endif(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)\n option(ENABLE_TESTS \"Enable all tests and checks\" OFF)\n option(ENABLE_COVERAGE \"Enable coverage reports (includes enabling all tests and checks)\" OFF)\n option(ENABLE_WERROR \"Treat all build warnings as errors\" OFF)\n+option(ENABLE_INTROSPECTION \"Enable introspection\" ON)\n \n if(ENABLE_COVERAGE)\n     set(ENABLE_TESTS ON)\ndiff --git a/src/CMakeLists.txt b/src/CMakeLists.txt\nindex 5b3638d..aca9481 100644\n--- a/src/CMakeLists.txt\n+++ b/src/CMakeLists.txt\n@@ -108,6 +108,8 @@ install(TARGETS \"ayatana-ido3-0.4\" LIBRARY DESTINATION \"${CMAKE_INSTALL_FULL_LIB\n \n # AyatanaIdo3-0.4.gir\n \n+if (ENABLE_INTROSPECTION)\n+\n find_package(GObjectIntrospection REQUIRED QUIET)\n \n if (INTROSPECTION_FOUND)\n@@ -183,3 +185,5 @@ if (INTROSPECTION_FOUND)\n     endif ()\n \n endif ()\n+\n+endif ()\n-- \n2.46.2\n\n"
+            },
+            {
+              "type": "shell",
+              "commands": [
+                "patch -p1 < 0001-Make-introspection-configurable.patch"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "libayatana-indicator",
+          "buildsystem": "cmake-ninja",
+          "cleanup": [
+            "/include",
+            "/lib/pkgconfig",
+            "/libexec",
+            "/share"
+          ],
+          "sources": [
+            {
+              "type": "git",
+              "url": "https://github.com/AyatanaIndicators/libayatana-indicator.git",
+              "tag": "0.9.5",
+              "commit": "0db7877be8c61953b50540183d5932ab159181f1",
+              "x-checker-data": {
+                "type": "git",
+                "tag-pattern": "^([\\d.]+)$"
+              }
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "type": "git",
+          "url": "https://github.com/AyatanaIndicators/libayatana-appindicator.git",
+          "tag": "0.6.1",
+          "commit": "836356daa20c833cbc051c77c6b4f97c94de5e61",
+          "x-checker-data": {
+            "type": "git",
+            "tag-pattern": "^([\\d.]+)$"
+          }
+        }
+      ]
+    },
+    {
+      "name": "lemmy_notify",
+      "buildsystem": "simple",
+      "build-commands": [
+        "bundle=$(find release -type f -name lemmy_notify -print); test -f \"$bundle\"; root=$(dirname \"$bundle\"); test -f \"$root/lib/libflutter_linux_gtk.so\"; test -f \"$root/data/icudtl.dat\"; install -d /app/lib/lemmy_notify; cp -a \"$root/.\" /app/lib/lemmy_notify/",
+        "chmod 755 /app/lib/lemmy_notify/lemmy_notify",
+        "install -Dm755 launch.sh /app/bin/lemmy_notify",
+        "install -Dm644 com.arran4.lemmy.notification.lemmy_notify.desktop /app/share/applications/com.arran4.lemmy.notification.lemmy_notify.desktop",
+        "install -Dm644 com.arran4.lemmy.notification.lemmy_notify.metainfo.xml /app/share/metainfo/com.arran4.lemmy.notification.lemmy_notify.metainfo.xml",
+        "python3 -c 'import struct,pathlib,shutil; p=pathlib.Path(\"/app/lib/lemmy_notify/data/flutter_assets/images/tray_icon.png\"); w,h=struct.unpack(\">II\",p.read_bytes()[16:24]); assert w==h and w in (64,128,256,512,1024), (w,h); out=pathlib.Path(\"/app/share/icons/hicolor\")/f\"{w}x{h}\"/\"apps\"/\"com.arran4.lemmy.notification.lemmy_notify.png\"; out.parent.mkdir(parents=True,exist_ok=True); shutil.copyfile(p,out)'"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": {{ json .Asset.URL }},
+          "sha256": {{ json .Asset.SHA256 }},
+          "strip-components": 0,
+          "dest": "release"
+        },
+        {
+          "type": "script",
+          "dest-filename": "launch.sh",
+          "commands": [
+            "exec /app/lib/lemmy_notify/lemmy_notify \"$@\""
+          ]
+        },
+        {
+          "type": "inline",
+          "dest-filename": "com.arran4.lemmy.notification.lemmy_notify.desktop",
+          "contents": "[Desktop Entry]\nType=Application\nName=Lemmy Notify\nComment=Monitor Lemmy messages and posts\nExec=lemmy_notify\nIcon=com.arran4.lemmy.notification.lemmy_notify\nTerminal=false\nCategories=Network;Utility;\n"
+        },
+        {
+          "type": "inline",
+          "dest-filename": "com.arran4.lemmy.notification.lemmy_notify.metainfo.xml",
+          "contents": "<component type=\"desktop-application\"><id>com.arran4.lemmy.notification.lemmy_notify</id><name>Lemmy Notify</name><summary>Monitor Lemmy messages and subscribed communities</summary><metadata_license>CC0-1.0</metadata_license><project_license>AGPL-3.0-only</project_license><description><p>Monitor unread messages and new posts in your Lemmy communities from a desktop status indicator.</p></description><launchable type=\"desktop-id\">com.arran4.lemmy.notification.lemmy_notify.desktop</launchable><url type=\"homepage\">https://github.com/arran4/lemmy_notify</url><releases><release version=\"{{ .Version }}\" date=\"{{ .ReleaseDate }}\"/></releases><content_rating type=\"oars-1.1\"/></component>"
+        }
+      ]
+    }
+  ]
+}
