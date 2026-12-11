@@ -36,3 +36,12 @@ jobs:
 
       - name: Build Linux desktop (release smoke test)
         run: flutter build linux --release
+
+      - name: Verify native Flatpak package
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder dbus-daemon xvfb xauth zip
+          tmp=$(mktemp -d)
+          (cd build/linux/x64/release/bundle && zip -qr "$tmp/lemmy_notify-linux.zip" .)
+          dbus-run-session -- bash scripts/test-flatpak.sh "$tmp/lemmy_notify-linux.zip"
