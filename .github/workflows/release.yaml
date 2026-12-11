@@ -9,7 +9,7 @@ on:
   push:
     tags: ['v*']
   pull_request:
-    paths: ['.github/workflows/release.yaml', 'scripts/rpm-compat/**']
+    paths: ['.github/workflows/release.yaml', 'scripts/rpm-compat/**', 'linux/packaging/**']
 
 permissions:
   contents: read
@@ -144,7 +144,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}-release
-          path: dist/
+          path: |
+            dist/*/*-linux.deb
+            dist/*/*-linux.rpm
+            dist/*/*-linux.pacman
+            dist/*/*-linux.zip
+            dist/*/*-android.apk
+            dist/*/*-android.aab
+            dist/*/*-web.zip
+            dist/*/*-windows*.exe
+            dist/*/*-windows.msix
+            dist/*/*-windows.zip
+            dist/*/*-macos.dmg
+            dist/*/*-macos.zip
           if-no-files-found: error
 
   release:
