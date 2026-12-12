@@ -34,28 +34,6 @@ Flatpak producer configuration. The manifest reuses the Linux ZIP from the exist
       "bundle": {
         "app": "lemmy_notify.app"
       }
-    },
-    "arch": {
-      "extends": "linux",
-      "dependencies": [
-        "gtk3",
-        "gcc-libs",
-        "libsecret",
-        "libayatana-appindicator",
-        "libnotify",
-        "xdg-utils"
-      ]
-    },
-    "nix": {
-      "extends": "linux",
-      "dependencies": [
-        "gtk3",
-        "glib",
-        "libsecret",
-        "libayatana-appindicator",
-        "libnotify",
-        "xdg-utils"
-      ]
     }
   },
   "description": "Desktop notifications for Lemmy",
@@ -66,20 +44,6 @@ Flatpak producer configuration. The manifest reuses the Linux ZIP from the exist
       "binary": "lemmy_notify",
       "platform-assets": {
         "windows/x86_64": "*-windows.zip"
-      }
-    },
-    "linux": {
-      "id": "lemmy-notify",
-      "name": "Lemmy Notify",
-      "binary": "lemmy_notify",
-      "platform-assets": {
-        "linux/x86_64": "*-linux.zip"
-      },
-      "bundle": {
-        "desktop-id": "com.arran4.lemmy.notification.lemmy_notify",
-        "icon": "data/flutter_assets/images/tray_icon.png",
-        "categories": "Network;Utility;",
-        "gtk": true
       }
     }
   }
