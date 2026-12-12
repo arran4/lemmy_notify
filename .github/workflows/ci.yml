@@ -177,20 +177,21 @@ jobs:
         run: |
           python -c 'import os,re,pathlib; p=pathlib.Path("pubspec.yaml"); s,n=re.subn(r"(?m)^version:.*$", "version: "+os.environ["TAG"][1:]+"+"+os.environ["GITHUB_RUN_NUMBER"], p.read_text()); assert n==1; p.write_text(s)'
       - run: flutter pub get
-      - run: dart pub global activate fastforge
+      - name: Set up native Fastforge
+        uses: fastforgedev/actions/setup@48e39c45303705b8ab3eeea5700cd40ed3c38d93
+        with:
+          fastforge-version: '0.7.2'
       - name: Package Linux, Android and Web
         if: matrix.platform == 'linux'
         run: |
           chmod +x scripts/rpm-compat/rpmbuild
           export PATH="$GITHUB_WORKSPACE/scripts/rpm-compat:$PATH"
-          fastforge package --platform=linux --targets=deb,rpm,pacman,zip
-          fastforge package --platform=android --targets=apk,aab --build-target-platform=android-arm,android-arm64
-          fastforge package --platform=web --targets=zip
+          fastforge --no-version-check workflow run --file .fastforge/workflows/linux.yml
       - name: Package Windows
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
-          fastforge package --platform=windows --targets=exe,msix,zip
+          fastforge --no-version-check workflow run --file .fastforge/workflows/windows.yml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($suffix in @("windows-setup.exe", "windows.msix", "windows.zip")) {
             $files = @(Get-ChildItem dist/*/* -File | Where-Object { $_.Name.EndsWith("-$suffix") -and $_.Length -gt 0 })
@@ -198,7 +199,7 @@ jobs:
           }
       - name: Package macOS
         if: matrix.platform == 'macos'
-        run: fastforge package --platform=macos --targets=dmg,zip
+        run: fastforge --no-version-check workflow run --file .fastforge/workflows/macos.yml
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}-release
