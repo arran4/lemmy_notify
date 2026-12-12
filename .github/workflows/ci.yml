@@ -188,7 +188,14 @@ jobs:
           fastforge package --platform=web --targets=zip
       - name: Package Windows
         if: matrix.platform == 'windows'
-        run: fastforge package --platform=windows --targets=exe,msix,zip
+        shell: pwsh
+        run: |
+          fastforge package --platform=windows --targets=exe,msix,zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($suffix in @("windows-setup.exe", "windows.msix", "windows.zip")) {
+            $files = @(Get-ChildItem dist/*/* -File | Where-Object { $_.Name.EndsWith("-$suffix") -and $_.Length -gt 0 })
+            if ($files.Count -ne 1) { throw "Expected one $suffix, found $($files.Count)" }
+          }
       - name: Package macOS
         if: matrix.platform == 'macos'
         run: fastforge package --platform=macos --targets=dmg,zip
@@ -226,15 +233,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir dist-release
+          find artifacts -type f -printf '%p\n' | sort
           duplicates=$(find artifacts -type f -printf '%f\n' | sort | uniq -d)
           test -z "$duplicates"
           find artifacts -type f -exec mv {} dist-release/ \;
+          shopt -s nullglob
           for suffix in linux.deb linux.rpm linux.pacman linux.zip android.apk android.aab web.zip windows.msix windows.zip macos.dmg macos.zip; do
             matches=(dist-release/*-"$suffix")
-            test "${#matches[@]}" -eq 1
+            if [[ "${#matches[@]}" -ne 1 ]]; then
+              echo "::error::Expected exactly one $suffix artifact, found ${#matches[@]}"
+              exit 1
+            fi
             test -s "${matches[0]}"
           done
-          compgen -G 'dist-release/*-windows*.exe' >/dev/null
+          installers=(dist-release/*-windows*.exe)
+          [[ "${#installers[@]}" -eq 1 && -s "${installers[0]}" ]] || { echo "::error::Missing or duplicate Windows installer"; exit 1; }
       - name: Verify exact Linux ZIP and native Flatpak
         run: |
           set -euo pipefail
