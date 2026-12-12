@@ -47,6 +47,43 @@
 ### Downloads
 Check the [Releases page](https://github.com/arran4/lemmy_notify/releases) for the latest binaries for your platform.
 
+### Flatpak (Linux x86_64)
+
+Install [Flatpak](https://flatpak.org/setup/) 1.17.1 or newer for signed OCI remotes. Add Flathub for runtimes and the [signed Arran Flatpak repository](https://arran4.github.io/flatpak-repo/):
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists arran4-flatpak https://arran4.github.io/flatpak-repo/arran4-flatpak.flatpakrepo
+flatpak install --user arran4-flatpak com.arran4.lemmy.notification.lemmy_notify//stable
+flatpak run --user --branch=stable com.arran4.lemmy.notification.lemmy_notify
+```
+
+Update with `flatpak update --user`.
+
+### Scoop (Windows x64)
+
+With [Scoop](https://scoop.sh/) and Git installed, add the [Arran bucket](https://github.com/arran4/scoop-bucket) once, then install:
+
+```powershell
+scoop bucket add arran4 https://github.com/arran4/scoop-bucket
+scoop install arran4/lemmy-notify
+```
+
+Update using `scoop update lemmy-notify`.
+
+### Chocolatey (Windows x64)
+
+The [Chocolatey recipe collection](https://github.com/arran4/chocolatey-packages) is not an online package feed. Install [Chocolatey](https://docs.chocolatey.org/en-us/choco/setup/) and Git, then run the following in an elevated PowerShell terminal after reviewing the package recipe:
+
+```powershell
+git clone https://github.com/arran4/chocolatey-packages.git
+cd chocolatey-packages/packages/lemmy-notify
+choco pack
+choco install lemmy-notify --source . --yes
+```
+
+To update, pull the latest recipe from the collection, run `choco pack` again and use `choco upgrade lemmy-notify --source . --yes`.
+
 ### Building from Source
 
 If you prefer to build the application yourself, follow these steps.
