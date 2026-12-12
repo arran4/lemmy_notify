@@ -1,0 +1,367 @@
+# Canonical CI/CD reference: https://arran4.github.io/blog/post/2026/043-canonical-github-actions-ci-cd-super-reference/
+name: CI/CD
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    types: [opened, synchronize]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        required: true
+        default: build
+        options: [build, monthly-maintenance, release-major, release-minor, release-patch, publish-tag]
+      release_version_override:
+        description: Explicit stable version for a manual release
+        type: string
+        default: ''
+  schedule:
+    - cron: '17 3 1 * *'
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  route:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.route.outputs.release }}
+      publisher: ${{ steps.route.outputs.publisher }}
+    steps:
+      - id: route
+        env:
+          MODE: ${{ inputs.mode }}
+          OVERRIDE: ${{ inputs.release_version_override }}
+        run: |
+          set -euo pipefail
+          release=false
+          publisher=false
+          case "$GITHUB_EVENT_NAME" in
+            pull_request|schedule) ;;
+            push)
+              if [[ "$GITHUB_REF" == refs/tags/v* ]]; then publisher=true; fi ;;
+            workflow_dispatch)
+              case "$MODE" in
+                build|monthly-maintenance) ;;
+                release-major|release-minor|release-patch)
+                  [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Release from main only" >&2; exit 1; }
+                  release=true ;;
+                publish-tag)
+                  [[ "$GITHUB_REF" == refs/tags/v* ]] || { echo "Select an existing tag" >&2; exit 1; }
+                  publisher=true ;;
+                *) exit 1 ;;
+              esac
+              [[ -z "$OVERRIDE" || "$release" == true ]] || { echo "Override is only for release modes" >&2; exit 1; } ;;
+            *) exit 1 ;;
+          esac
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "publisher=$publisher" >> "$GITHUB_OUTPUT"
+  plan-version:
+    needs: route
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: arran4/git-tag-inc-action@v1
+        if: needs.route.outputs.release == 'true'
+        with:
+          mode: install
+      - name: Select version without modifying tags
+        id: version
+        env:
+          MODE: ${{ inputs.mode }}
+          OVERRIDE: ${{ inputs.release_version_override }}
+          RELEASE: ${{ needs.route.outputs.release }}
+          PUBLISHER: ${{ needs.route.outputs.publisher }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$PUBLISHER" == true ]]; then
+            tag="$GITHUB_REF_NAME"
+          elif [[ "$RELEASE" == true ]]; then
+            test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+            if [[ -n "$OVERRIDE" ]]; then
+              tag="v${OVERRIDE#v}"
+            else
+              tag="$(git-tag-inc --print-version-only "${MODE#release-}")"
+            fi
+          else
+            tag=v0.0.0
+          fi
+          [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "Unsupported stable version: $tag" >&2; exit 1; }
+          if [[ "$RELEASE" == true || "$PUBLISHER" == true ]]; then
+            releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft == false) | .tag_name')
+            if grep -Fxq "$tag" <<< "$releases"; then echo "Already published: $tag" >&2; exit 1; fi
+            if git show-ref --verify --quiet "refs/tags/$tag"; then
+              test "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA"
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+  test:
+    needs: route
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          cache: true
+          flutter-version-file: .fvmrc
+      - name: Install Linux Dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y libx11-dev libxi-dev libgtk-3-dev libjsoncpp-dev libnotify-dev libsecret-1-dev
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: flutter analyze
+      - run: flutter test
+
+  build:
+    needs: [test, plan-version]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'linux'
+        with:
+          distribution: zulu
+          java-version: '21'
+      - name: Ensure unzip is available for Flutter setup
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null 2>&1; then
+            choco install unzip -y --no-progress
+          fi
+          command -v unzip
+      - uses: subosito/flutter-action@v2
+        with:
+          cache: true
+          flutter-version-file: .fvmrc
+      - name: Linux dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y appstream clang cmake desktop-file-utils fakeroot fuse libx11-dev libxi-dev libarchive-tools libgdk-pixbuf-2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgtk-3-dev libjsoncpp-dev libmpv-dev libnotify-bin libnotify-dev libsecret-1-0 libsecret-1-dev libunwind-dev locate make mpv ninja-build patchelf pkg-config rpm python3-pip python3-setuptools strace tar xmlstarlet
+          flutter config --jdk-dir "$JAVA_HOME"
+      - name: macOS dependencies
+        if: matrix.platform == 'macos'
+        run: |
+          python3 -m pip install --break-system-packages setuptools
+          npm install -g appdmg
+      - name: Set build version
+        shell: bash
+        env:
+          TAG: ${{ needs.plan-version.outputs.tag }}
+        run: |
+          python -c 'import os,re,pathlib; p=pathlib.Path("pubspec.yaml"); s,n=re.subn(r"(?m)^version:.*$", "version: "+os.environ["TAG"][1:]+"+"+os.environ["GITHUB_RUN_NUMBER"], p.read_text()); assert n==1; p.write_text(s)'
+      - run: flutter pub get
+      - run: dart pub global activate fastforge
+      - name: Package Linux, Android and Web
+        if: matrix.platform == 'linux'
+        run: |
+          chmod +x scripts/rpm-compat/rpmbuild
+          export PATH="$GITHUB_WORKSPACE/scripts/rpm-compat:$PATH"
+          fastforge package --platform=linux --targets=deb,rpm,pacman,zip
+          fastforge package --platform=android --targets=apk,aab --build-target-platform=android-arm,android-arm64
+          fastforge package --platform=web --targets=zip
+      - name: Package Windows
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          fastforge package --platform=windows --targets=exe,msix,zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($suffix in @("windows-setup.exe", "windows.msix", "windows.zip")) {
+            $files = @(Get-ChildItem dist/*/* -File | Where-Object { $_.Name.EndsWith("-$suffix") -and $_.Length -gt 0 })
+            if ($files.Count -ne 1) { throw "Expected one $suffix, found $($files.Count)" }
+          }
+      - name: Package macOS
+        if: matrix.platform == 'macos'
+        run: fastforge package --platform=macos --targets=dmg,zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}-release
+          path: |
+            dist/*/*-linux.deb
+            dist/*/*-linux.rpm
+            dist/*/*-linux.pacman
+            dist/*/*-linux.zip
+            dist/*/*-android.apk
+            dist/*/*-android.aab
+            dist/*/*-web.zip
+            dist/*/*-windows*.exe
+            dist/*/*-windows.msix
+            dist/*/*-windows.zip
+            dist/*/*-macos.dmg
+            dist/*/*-macos.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  artifact-smoke:
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: '*-release'
+      - name: Verify complete asset set
+        run: |
+          set -euo pipefail
+          mkdir dist-release
+          find artifacts -type f -printf '%p\n' | sort
+          duplicates=$(find artifacts -type f -printf '%f\n' | sort | uniq -d)
+          test -z "$duplicates"
+          find artifacts -type f -exec mv {} dist-release/ \;
+          shopt -s nullglob
+          for suffix in linux.deb linux.rpm linux.pacman linux.zip android.apk android.aab web.zip windows.msix windows.zip macos.dmg macos.zip; do
+            matches=(dist-release/*-"$suffix")
+            if [[ "${#matches[@]}" -ne 1 ]]; then
+              echo "::error::Expected exactly one $suffix artifact, found ${#matches[@]}"
+              exit 1
+            fi
+            test -s "${matches[0]}"
+          done
+          installers=(dist-release/*-windows*.exe)
+          [[ "${#installers[@]}" -eq 1 && -s "${installers[0]}" ]] || { echo "::error::Missing or duplicate Windows installer"; exit 1; }
+      - name: Verify exact Linux ZIP and native Flatpak
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder dbus-daemon xvfb xauth python3-dbus python3-gi gnome-keyring libsecret-tools python3-yaml rpm
+          rpm -qip dist-release/*-linux.rpm
+          rpm -qlp dist-release/*-linux.rpm | grep -F /usr/bin/lemmy_notify
+          dbus-run-session -- bash scripts/test-flatpak.sh dist-release/*-linux.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: dist-release/*
+          retention-days: 1
+          if-no-files-found: error
+  release-ready:
+    needs: [route, test, plan-version, build, artifact-smoke]
+    if: ${{ always() && (needs.route.outputs.release == 'true' || needs.route.outputs.publisher == 'true') }}
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TEST: ${{ needs.test.result }}
+          PLAN: ${{ needs.plan-version.result }}
+          BUILD: ${{ needs.build.result }}
+          SMOKE: ${{ needs.artifact-smoke.result }}
+        run: |
+          set -euo pipefail
+          [[ "$TEST" == success && "$PLAN" == success && "$BUILD" == success && "$SMOKE" == success ]]
+  release:
+    name: Publish verified release
+    needs: [route, plan-version, release-ready]
+    if: ${{ needs.release-ready.result == 'success' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: lemmy-release-publication
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: dist-release
+      - name: Create immutable tag after validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan-version.outputs.tag }}
+          MANUAL: ${{ needs.route.outputs.release }}
+        run: |
+          set -euo pipefail
+          git fetch --tags
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq "$TAG" <<< "$releases"; then
+            echo "Release already exists: $TAG; recover the existing draft rather than overwrite it." >&2
+            exit 1
+          fi
+          if [[ "$MANUAL" == true ]]; then
+            test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          fi
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            test "$(git rev-parse "$TAG^{commit}")" = "$GITHUB_SHA"
+          else
+            [[ "$MANUAL" == true ]]
+            git tag "$TAG" "$GITHUB_SHA"
+            git push origin "refs/tags/$TAG"
+          fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.plan-version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          draft: true
+          prerelease: ${{ contains(needs.plan-version.outputs.tag, '-') }}
+          generate_release_notes: true
+          files: dist-release/*
+          fail_on_unmatched_files: true
+      - name: Stage Flatpak package metadata from the draft release
+        uses: arran4/pull-packager@v0.1.3
+        with:
+          version: v0.1.3
+          mode: release
+          tag: ${{ needs.plan-version.outputs.tag }}
+          targets: flatpak
+          upload: 'false'
+      - name: Verify Flatpak from the actual draft release ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan-version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder dbus-daemon xvfb xauth python3-dbus python3-gi gnome-keyring libsecret-tools
+          tmp=$(mktemp -d)
+          gh release download "$TAG" --pattern '*-linux.zip' --dir "$tmp"
+          shopt -s nullglob
+          archives=("$tmp"/*-linux.zip)
+          test "${#archives[@]}" -eq 1
+          dbus-run-session -- bash scripts/test-flatpak.sh "${archives[0]}" candidate/com.arran4.lemmy.notification.lemmy_notify-flatpak-manifest.json
+          test -s candidate/com.arran4.lemmy.notification.lemmy_notify-flatpak-app.json
+          test -s candidate/pull-packager-index.json
+      - name: Attach verified Flatpak metadata
+        uses: arran4/pull-packager@v0.1.3
+        with:
+          version: v0.1.3
+          mode: release
+          tag: ${{ needs.plan-version.outputs.tag }}
+          targets: flatpak
+          output: upload-candidate
+          upload: 'true'
+      - name: Confirm uploaded metadata matches the native-tested candidate
+        run: diff -r candidate upload-candidate
+      - name: Publish verified draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan-version.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false
