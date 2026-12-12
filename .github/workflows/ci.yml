@@ -26,6 +26,26 @@ concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  fastforge-config:
+    name: Validate native Fastforge workflows
+    if: ${{ (github.event_name == 'pull_request' && github.event.action != 'closed') || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: fastforgedev/actions/setup@48e39c45303705b8ab3eeea5700cd40ed3c38d93
+      - name: Validate every Fastforge workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          fastforge --version
+          for workflow in .fastforge/workflows/*.yml; do
+            fastforge --no-version-check workflow validate "$workflow"
+          done
+
   route:
     runs-on: ubuntu-latest
     outputs:
@@ -114,8 +134,8 @@ jobs:
           persist-credentials: false
       - uses: subosito/flutter-action@v2
         with:
+          channel: stable
           cache: true
-          flutter-version-file: .fvmrc
       - name: Install Linux Dependencies
         run: |
           sudo apt-get update -y
@@ -157,8 +177,8 @@ jobs:
           command -v unzip
       - uses: subosito/flutter-action@v2
         with:
+          channel: stable
           cache: true
-          flutter-version-file: .fvmrc
       - name: Linux dependencies
         if: matrix.platform == 'linux'
         run: |
@@ -179,8 +199,6 @@ jobs:
       - run: flutter pub get
       - name: Set up native Fastforge
         uses: fastforgedev/actions/setup@48e39c45303705b8ab3eeea5700cd40ed3c38d93
-        with:
-          fastforge-version: '0.7.2'
       - name: Package Linux, Android and Web
         if: matrix.platform == 'linux'
         run: |
