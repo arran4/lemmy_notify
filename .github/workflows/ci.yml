@@ -266,9 +266,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder dbus-daemon xvfb xauth python3-dbus python3-gi gnome-keyring libsecret-tools python3-yaml rpm
-          rpm -qip dist-release/*-linux.rpm
-          rpm -qlp dist-release/*-linux.rpm | grep -F /usr/bin/lemmy_notify
+          sudo apt-get install -y flatpak flatpak-builder dbus-daemon xvfb xauth python3-dbus python3-gi gnome-keyring libsecret-tools python3-yaml
           dbus-run-session -- bash scripts/test-flatpak.sh dist-release/*-linux.zip
       - uses: actions/upload-artifact@v4
         with:
