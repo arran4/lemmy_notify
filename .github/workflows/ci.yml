@@ -224,7 +224,7 @@ jobs:
           path: |
             dist/*/*-linux.deb
             dist/*/*-linux.rpm
-            dist/*/*-linux.pacman
+            dist/*/*-linux.pkg.tar.zst
             dist/*/*-linux.zip
             dist/*/*-android.apk
             dist/*/*-android.aab
@@ -257,7 +257,7 @@ jobs:
           test -z "$duplicates"
           find artifacts -type f -exec mv {} dist-release/ \;
           shopt -s nullglob
-          for suffix in linux.deb linux.rpm linux.pacman linux.zip android.apk android.aab web.zip windows.msix windows.zip macos.dmg macos.zip; do
+          for suffix in linux.deb linux.rpm linux.pkg.tar.zst linux.zip android.apk android.aab web.zip windows.msix windows.zip macos.dmg macos.zip; do
             matches=(dist-release/*-"$suffix")
             if [[ "${#matches[@]}" -ne 1 ]]; then
               echo "::error::Expected exactly one $suffix artifact, found ${#matches[@]}"
