@@ -12,27 +12,35 @@ Flatpak producer configuration. The manifest reuses the Linux ZIP from the exist
       }
     },
     "scoop": {
-      "id": "lemmy-notify",
-      "name": "Lemmy Notify",
-      "description": "Desktop notifications for Lemmy",
-      "binary": "lemmy_notify",
-      "platform-assets": {
-        "windows/x86_64": "*-windows.zip"
-      }
+      "extends": "windows"
     },
     "winget": {
+      "extends": "windows",
       "id": "arran4.lemmy-notify",
-      "name": "Lemmy Notify",
-      "description": "Desktop notifications for Lemmy",
-      "binary": "lemmy_notify",
       "platform-assets": {
         "windows/x86_64": "*-windows-setup.exe"
       }
     },
     "chocolatey": {
+      "extends": "windows"
+    },
+    "cask": {
       "id": "lemmy-notify",
       "name": "Lemmy Notify",
-      "description": "Desktop notifications for Lemmy",
+      "binary": "lemmy_notify",
+      "platform-assets": {
+        "macos/aarch64": "*-macos.dmg"
+      },
+      "bundle": {
+        "app": "lemmy_notify.app"
+      }
+    }
+  },
+  "description": "Desktop notifications for Lemmy",
+  "profiles": {
+    "windows": {
+      "id": "lemmy-notify",
+      "name": "Lemmy Notify",
       "binary": "lemmy_notify",
       "platform-assets": {
         "windows/x86_64": "*-windows.zip"
