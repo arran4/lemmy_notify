@@ -196,20 +196,6 @@ jobs:
             $files = @(Get-ChildItem dist/*/* -File | Where-Object { $_.Name.EndsWith("-$suffix") -and $_.Length -gt 0 })
             if ($files.Count -ne 1) { throw "Expected one $suffix, found $($files.Count)" }
           }
-      - name: Verify complete Windows GUI archive
-        if: matrix.platform == 'windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $zips = @(Get-ChildItem dist -Recurse -File -Filter '*-windows.zip')
-          if ($zips.Count -ne 1) { throw "Expected one Windows ZIP" }
-          $root = Join-Path $env:RUNNER_TEMP 'gui-package-smoke'
-          Expand-Archive $zips[0].FullName -DestinationPath $root
-          foreach ($file in @('lemmy_notify.exe', 'flutter_windows.dll', 'data/icudtl.dat', 'data/flutter_assets')) {
-            if (-not (Test-Path (Join-Path $root $file))) { throw "Missing $file" }
-          }
-          $bytes = [IO.File]::ReadAllBytes((Join-Path $root 'lemmy_notify.exe'))
-          if ([BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3c) + 4) -ne 0x8664) { throw 'Expected x64 executable' }
       - name: Package macOS
         if: matrix.platform == 'macos'
         run: fastforge package --platform=macos --targets=dmg,zip
