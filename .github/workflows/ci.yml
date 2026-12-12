@@ -6,7 +6,6 @@ on:
     tags: ['v*']
   pull_request:
     types: [opened, synchronize]
-    branches: [main]
   workflow_dispatch:
     inputs:
       mode:
@@ -26,6 +25,26 @@ concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  fastforge-config:
+    name: Validate native Fastforge workflows
+    if: ${{ (github.event_name == 'pull_request' && github.event.action != 'closed') || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: fastforgedev/actions/setup@48e39c45303705b8ab3eeea5700cd40ed3c38d93
+      - name: Validate every Fastforge workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          fastforge --version
+          for workflow in .fastforge/workflows/*.yml; do
+            fastforge --no-version-check workflow validate "$workflow"
+          done
+
   route:
     runs-on: ubuntu-latest
     outputs:
@@ -114,8 +133,8 @@ jobs:
           persist-credentials: false
       - uses: subosito/flutter-action@v2
         with:
+          channel: stable
           cache: true
-          flutter-version-file: .fvmrc
       - name: Install Linux Dependencies
         run: |
           sudo apt-get update -y
@@ -157,8 +176,8 @@ jobs:
           command -v unzip
       - uses: subosito/flutter-action@v2
         with:
+          channel: stable
           cache: true
-          flutter-version-file: .fvmrc
       - name: Linux dependencies
         if: matrix.platform == 'linux'
         run: |
@@ -177,20 +196,19 @@ jobs:
         run: |
           python -c 'import os,re,pathlib; p=pathlib.Path("pubspec.yaml"); s,n=re.subn(r"(?m)^version:.*$", "version: "+os.environ["TAG"][1:]+"+"+os.environ["GITHUB_RUN_NUMBER"], p.read_text()); assert n==1; p.write_text(s)'
       - run: flutter pub get
-      - run: dart pub global activate fastforge
+      - name: Set up native Fastforge
+        uses: fastforgedev/actions/setup@48e39c45303705b8ab3eeea5700cd40ed3c38d93
       - name: Package Linux, Android and Web
         if: matrix.platform == 'linux'
         run: |
           chmod +x scripts/rpm-compat/rpmbuild
           export PATH="$GITHUB_WORKSPACE/scripts/rpm-compat:$PATH"
-          fastforge package --platform=linux --targets=deb,rpm,pacman,zip
-          fastforge package --platform=android --targets=apk,aab --build-target-platform=android-arm,android-arm64
-          fastforge package --platform=web --targets=zip
+          fastforge --no-version-check workflow run --file .fastforge/workflows/linux.yml
       - name: Package Windows
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
-          fastforge package --platform=windows --targets=exe,msix,zip
+          fastforge --no-version-check workflow run --file .fastforge/workflows/windows.yml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($suffix in @("windows-setup.exe", "windows.msix", "windows.zip")) {
             $files = @(Get-ChildItem dist/*/* -File | Where-Object { $_.Name.EndsWith("-$suffix") -and $_.Length -gt 0 })
@@ -198,14 +216,14 @@ jobs:
           }
       - name: Package macOS
         if: matrix.platform == 'macos'
-        run: fastforge package --platform=macos --targets=dmg,zip
+        run: fastforge --no-version-check workflow run --file .fastforge/workflows/macos.yml
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}-release
           path: |
             dist/*/*-linux.deb
             dist/*/*-linux.rpm
-            dist/*/*-linux.pacman
+            dist/*/*-linux.pkg.tar.zst
             dist/*/*-linux.zip
             dist/*/*-android.apk
             dist/*/*-android.aab
@@ -238,7 +256,7 @@ jobs:
           test -z "$duplicates"
           find artifacts -type f -exec mv {} dist-release/ \;
           shopt -s nullglob
-          for suffix in linux.deb linux.rpm linux.pacman linux.zip android.apk android.aab web.zip windows.msix windows.zip macos.dmg macos.zip; do
+          for suffix in linux.deb linux.rpm linux.pkg.tar.zst linux.zip android.apk android.aab web.zip windows.msix windows.zip macos.dmg macos.zip; do
             matches=(dist-release/*-"$suffix")
             if [[ "${#matches[@]}" -ne 1 ]]; then
               echo "::error::Expected exactly one $suffix artifact, found ${#matches[@]}"
