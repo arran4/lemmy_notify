@@ -328,7 +328,7 @@ jobs:
         with:
           mode: release
           tag: ${{ needs.plan-version.outputs.tag }}
-          targets: flatpak,scoop,winget,chocolatey,cask,arch,nix
+          targets: flatpak,scoop,winget,chocolatey,cask
           upload: 'false'
       - name: Verify Flatpak from the actual draft release ZIP
         env:
@@ -351,7 +351,7 @@ jobs:
         with:
           mode: release
           tag: ${{ needs.plan-version.outputs.tag }}
-          targets: flatpak,scoop,winget,chocolatey,cask,arch,nix
+          targets: flatpak,scoop,winget,chocolatey,cask
           output: upload-candidate
           upload: 'true'
       - name: Confirm uploaded metadata matches the native-tested candidate
