@@ -10,9 +10,37 @@ Flatpak producer configuration. The manifest reuses the Linux ZIP from the exist
       "flatpak-assets": {
         "x86_64": "*-linux.zip"
       }
+    },
+    "scoop": {
+      "id": "lemmy-notify",
+      "name": "Lemmy Notify",
+      "description": "Desktop notifications for Lemmy",
+      "binary": "lemmy_notify",
+      "platform-assets": {
+        "windows/x86_64": "*-windows.zip"
+      }
+    },
+    "winget": {
+      "id": "arran4.lemmy-notify",
+      "name": "Lemmy Notify",
+      "description": "Desktop notifications for Lemmy",
+      "binary": "lemmy_notify",
+      "platform-assets": {
+        "windows/x86_64": "*-windows-setup.exe"
+      }
+    },
+    "chocolatey": {
+      "id": "lemmy-notify",
+      "name": "Lemmy Notify",
+      "description": "Desktop notifications for Lemmy",
+      "binary": "lemmy_notify",
+      "platform-assets": {
+        "windows/x86_64": "*-windows.zip"
+      }
     }
   }
 }
+
 -- flatpak-binary/manifest.json.yaml.tmpl --
 app-id: com.arran4.lemmy.notification.lemmy_notify
 runtime: org.gnome.Platform
@@ -102,3 +130,26 @@ modules:
             </releases>
             <content_rating type="oars-1.1"/>
           </component>
+
+-- scoop-binary.tmpl --
+{
+  "version": {{ json .Version }},
+  "description": {{ json .Description }},
+  "homepage": {{ json .Homepage }},
+  "license": {{ json .License }},
+  "architecture": {
+    "64bit": {"url": {{ json .Asset.URL }}, "hash": {{ json .Asset.SHA256 }}}
+  },
+  "shortcuts": [["lemmy_notify.exe", "Lemmy Notify"]]
+}
+-- winget-binary/installer.yaml.tmpl --
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: {{ json .Target.ID }}
+PackageVersion: {{ json .Version }}
+InstallerType: inno
+Installers:
+  - Architecture: x64
+    InstallerUrl: {{ json .Asset.URL }}
+    InstallerSha256: {{ .Asset.SHA256 }}
+ManifestType: installer
+ManifestVersion: 1.6.0
