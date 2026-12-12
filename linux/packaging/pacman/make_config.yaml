@@ -1,0 +1,11 @@
+display_name: Lemmy Notifications
+package_name: lemmy-notify
+maintainer:
+  name: Arran Ubels
+  email: arran4@gmail.com
+icon: images/tray_icon.png
+generic_name: Lemmy notifications
+categories:
+  - Network
+  - Utility
+startup_notify: true

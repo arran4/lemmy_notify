@@ -1,188 +1,231 @@
+name: Release
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version tag (blank selects next stable patch on main)
+        type: string
+        default: ''
   push:
-    tags:
-      - v*
+    tags: ['v*']
+  pull_request:
+    paths: ['.github/workflows/release.yaml', 'scripts/rpm-compat/**', 'linux/packaging/**']
 
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: release-${{ github.event_name == 'pull_request' && github.ref || 'publication' }}
+  cancel-in-progress: false
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - name: Require a release tag
-        run: |
-          [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]] || { echo 'Select an unpublished version tag when running this workflow.' >&2; exit 1; }
-      - name: Protect existing published releases
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select release version
+        id: version
         env:
+          REQUESTED: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft == false) | .tag_name')
-          if grep -Fxq "$GITHUB_REF_NAME" <<< "$releases"; then
-            echo 'Refusing to modify an already published release.' >&2
-            exit 1
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            tag=v0.0.0
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="$GITHUB_REF_NAME"
+            [[ -z "$REQUESTED" || "${REQUESTED#v}" == "${tag#v}" ]]
+          else
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            if [[ -n "$REQUESTED" ]]; then
+              tag="v${REQUESTED#v}"
+            else
+              latest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+              IFS=. read -r major minor patch <<< "${latest#v}"
+              tag="v$major.$minor.$((patch + 1))"
+            fi
           fi
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+            if grep -Fxq "$tag" <<< "$releases"; then
+              echo "Release already exists: $tag; select an unused version." >&2
+              exit 1
+            fi
+            if git show-ref --verify --quiet "refs/tags/$tag"; then
+              test "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA"
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: subosito/flutter-action@v2
         with:
           cache: true
           flutter-version-file: .fvmrc
-
       - name: Install Linux Dependencies
         run: |
           sudo apt-get update -y
           sudo apt-get install -y libx11-dev libxi-dev libgtk-3-dev libjsoncpp-dev libnotify-dev libsecret-1-dev
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: flutter analyze
+      - run: flutter test
 
-      - name: Get dependencies
-        run: flutter pub get
-
-      - name: Verify formatting
-        run: dart format --output=none --set-exit-if-changed .
-
-      - name: Analyze project source
-        run: flutter analyze
-
-      - name: Run tests
-        run: flutter test
-
-  windows:
+  build:
     needs: test
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'linux'
+        with:
+          distribution: zulu
+          java-version: '21'
+      - name: Ensure unzip is available for Flutter setup
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null 2>&1; then
+            choco install unzip -y --no-progress
+          fi
+          command -v unzip
       - uses: subosito/flutter-action@v2
         with:
           cache: true
           flutter-version-file: .fvmrc
-
-      - name: Set up environment vars
-        shell: bash
-        run: |
-          TAG_NAME=$(echo ${GITHUB_REF#refs/tags/v})
-          echo "SEMANTIC_VERSION=$TAG_NAME" >> $GITHUB_ENV
-          echo "FLUTTER_VERSION=${TAG_NAME}+${GITHUB_RUN_NUMBER}" >> $GITHUB_ENV
-          echo "GITHUB_REPOSITORY_NAME=${GITHUB_REPOSITORY#$GITHUB_REPOSITORY_OWNER/}" >> $GITHUB_ENV
-
-      - name: Update version number
-        shell: bash
-        run: |
-          choco install sed make yq -y
-          yq -i ".version |= \"${SEMANTIC_VERSION}+\"" pubspec.yaml
-          yq -i '.version += strenv(GITHUB_RUN_NUMBER)' pubspec.yaml
-
-      - name: Release On Windows
-        run: |
-          flutter pub get
-          flutter config --enable-windows-desktop
-          dart pub global activate flutter_distributor
-          flutter_distributor release --name onwindows
-        env:
-          GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
-
-  linux:
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
-      - uses: subosito/flutter-action@v2
-        with:
-          cache: true
-          flutter-version-file: .fvmrc
-
-      - name: Install Dependencies
+      - name: Linux dependencies
+        if: matrix.platform == 'linux'
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y appstream clang cmake desktop-file-utils fakeroot fuse libx11-dev libxi-dev libarchive-tools libgdk-pixbuf-2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgtk-3-dev libjsoncpp-dev libmpv-dev libnotify-bin libnotify-dev libsecret-1-0 libsecret-1-dev libunwind-dev locate make mpv ninja-build patchelf pkg-config python3-pip python3-setuptools strace tar xmlstarlet 
-
-      - name: Set up environment vars
-        run: |
-          TAG_NAME=$(echo ${GITHUB_REF#refs/tags/v})
-          echo "SEMANTIC_VERSION=$TAG_NAME" >> $GITHUB_ENV
-          echo "FLUTTER_VERSION=${TAG_NAME}+${GITHUB_RUN_NUMBER}" >> $GITHUB_ENV
-          echo "GITHUB_REPOSITORY_NAME=${GITHUB_REPOSITORY#$GITHUB_REPOSITORY_OWNER/}" >> $GITHUB_ENV
-
-      - name: Update version number
-        run: |
-          curl -sS https://webi.sh/yq | sh
-          yq -i ".version |= \"${SEMANTIC_VERSION}+\"" pubspec.yaml
-          yq -i '.version += strenv(GITHUB_RUN_NUMBER)' pubspec.yaml
-
-      - name: Release On Linux
-        run: |
-          flutter pub get
-          dart pub global activate flutter_distributor
-          flutter_distributor release --name onlinux
-        env:
-          GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
-
-  macos:
-    needs: test
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
-      - uses: subosito/flutter-action@v2
-        with:
-          cache: true
-          flutter-version-file: .fvmrc
-
-      - name: Dependencies
+          sudo apt-get install -y appstream clang cmake desktop-file-utils fakeroot fuse libx11-dev libxi-dev libarchive-tools libgdk-pixbuf-2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgtk-3-dev libjsoncpp-dev libmpv-dev libnotify-bin libnotify-dev libsecret-1-0 libsecret-1-dev libunwind-dev locate make mpv ninja-build patchelf pkg-config rpm python3-pip python3-setuptools strace tar xmlstarlet
+          flutter config --jdk-dir "$JAVA_HOME"
+      - name: macOS dependencies
+        if: matrix.platform == 'macos'
         run: |
           python3 -m pip install --break-system-packages setuptools
-          npm install --break-system-packages -g appdmg      
-
-      - name: Set version environment vars
-        run: |
-          TAG_NAME=$(echo ${GITHUB_REF#refs/tags/v})
-          echo "SEMANTIC_VERSION=$TAG_NAME" >> $GITHUB_ENV
-          echo "FLUTTER_VERSION=${TAG_NAME}+${GITHUB_RUN_NUMBER}" >> $GITHUB_ENV
-          echo "GITHUB_REPOSITORY_NAME=${GITHUB_REPOSITORY#$GITHUB_REPOSITORY_OWNER/}" >> $GITHUB_ENV
-
-      - name: Update version number
-        run: |
-          brew install yq
-          yq -i ".version |= \"${SEMANTIC_VERSION}+\"" pubspec.yaml
-          yq -i '.version += strenv(GITHUB_RUN_NUMBER)' pubspec.yaml
-
-      - name: Release On Mac OS X
-        run: |
-          flutter pub get
-          flutter config --enable-macos-desktop
-          dart pub global activate flutter_distributor
-          flutter_distributor release --name onmac
+          npm install -g appdmg
+      - name: Set build version
+        shell: bash
         env:
-          GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          TAG: ${{ needs.test.outputs.tag }}
+        run: |
+          python -c 'import os,re,pathlib; p=pathlib.Path("pubspec.yaml"); s,n=re.subn(r"(?m)^version:.*$", "version: "+os.environ["TAG"][1:]+"+"+os.environ["GITHUB_RUN_NUMBER"], p.read_text()); assert n==1; p.write_text(s)'
+      - run: flutter pub get
+      - run: dart pub global activate fastforge
+      - name: Package Linux, Android and Web
+        if: matrix.platform == 'linux'
+        run: |
+          chmod +x scripts/rpm-compat/rpmbuild
+          export PATH="$GITHUB_WORKSPACE/scripts/rpm-compat:$PATH"
+          fastforge package --platform=linux --targets=deb,rpm,pacman,zip
+          fastforge package --platform=android --targets=apk,aab --build-target-platform=android-arm,android-arm64
+          fastforge package --platform=web --targets=zip
+      - name: Package Windows
+        if: matrix.platform == 'windows'
+        run: fastforge package --platform=windows --targets=exe,msix,zip
+      - name: Package macOS
+        if: matrix.platform == 'macos'
+        run: fastforge package --platform=macos --targets=dmg,zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}-release
+          path: |
+            dist/*/*-linux.deb
+            dist/*/*-linux.rpm
+            dist/*/*-linux.pacman
+            dist/*/*-linux.zip
+            dist/*/*-android.apk
+            dist/*/*-android.aab
+            dist/*/*-web.zip
+            dist/*/*-windows*.exe
+            dist/*/*-windows.msix
+            dist/*/*-windows.zip
+            dist/*/*-macos.dmg
+            dist/*/*-macos.zip
+          if-no-files-found: error
 
   release:
     runs-on: ubuntu-latest
-    needs:
-      - windows
-      - linux
-      - macos
+    needs: [test, build]
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: '*-release'
+      - name: Verify complete asset set
+        run: |
+          set -euo pipefail
+          mkdir dist-release
+          duplicates=$(find artifacts -type f -printf '%f\n' | sort | uniq -d)
+          test -z "$duplicates"
+          find artifacts -type f -exec mv {} dist-release/ \;
+          for suffix in linux.deb linux.rpm linux.pacman linux.zip android.apk android.aab web.zip windows.msix windows.zip macos.dmg macos.zip; do
+            matches=(dist-release/*-"$suffix")
+            test "${#matches[@]}" -eq 1
+            test -s "${matches[0]}"
+          done
+          compgen -G 'dist-release/*-windows*.exe' >/dev/null
+      - name: Recheck tag and release state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.test.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git fetch --tags
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            test "$(git rev-parse "$TAG^{commit}")" = "$GITHUB_SHA"
+          fi
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq "$TAG" <<< "$releases"; then exit 1; fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.test.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          draft: true
+          prerelease: ${{ contains(needs.test.outputs.tag, '-') }}
+          generate_release_notes: true
+          files: dist-release/*
+          fail_on_unmatched_files: true
       - name: Stage Flatpak package metadata from the draft release
         uses: arran4/pull-packager@v0.0.14
         with:
           version: v0.0.14
           mode: release
-          tag: ${{ github.ref_name }}
+          tag: ${{ needs.test.outputs.tag }}
           targets: flatpak
           upload: 'false'
       - name: Verify Flatpak from the actual draft release ZIP
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.test.outputs.tag }}
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder dbus-daemon xvfb xauth python3-dbus python3-gi gnome-keyring libsecret-tools
           tmp=$(mktemp -d)
-          gh release download "$GITHUB_REF_NAME" --pattern '*-linux.zip' --dir "$tmp"
+          gh release download "$TAG" --pattern '*-linux.zip' --dir "$tmp"
           shopt -s nullglob
           archives=("$tmp"/*-linux.zip)
           test "${#archives[@]}" -eq 1
@@ -194,14 +237,14 @@ jobs:
         with:
           version: v0.0.14
           mode: release
-          tag: ${{ github.ref_name }}
+          tag: ${{ needs.test.outputs.tag }}
           targets: flatpak
           output: upload-candidate
           upload: 'true'
       - name: Confirm uploaded metadata matches the native-tested candidate
         run: diff -r candidate upload-candidate
-      - name: No longer draft
-        run: |
-          gh release edit "$(echo ${GITHUB_REF#refs/tags/})" --draft=false
+      - name: Publish verified draft
         env:
-          GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.test.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false
