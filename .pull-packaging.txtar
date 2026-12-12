@@ -12,30 +12,74 @@ Flatpak producer configuration. The manifest reuses the Linux ZIP from the exist
       }
     },
     "scoop": {
-      "id": "lemmy-notify",
-      "name": "Lemmy Notify",
-      "description": "Desktop notifications for Lemmy",
-      "binary": "lemmy_notify",
-      "platform-assets": {
-        "windows/x86_64": "*-windows.zip"
-      }
+      "extends": "windows"
     },
     "winget": {
+      "extends": "windows",
       "id": "arran4.lemmy-notify",
-      "name": "Lemmy Notify",
-      "description": "Desktop notifications for Lemmy",
-      "binary": "lemmy_notify",
       "platform-assets": {
         "windows/x86_64": "*-windows-setup.exe"
       }
     },
     "chocolatey": {
+      "extends": "windows"
+    },
+    "cask": {
       "id": "lemmy-notify",
       "name": "Lemmy Notify",
-      "description": "Desktop notifications for Lemmy",
+      "binary": "lemmy_notify",
+      "platform-assets": {
+        "macos/aarch64": "*-macos.dmg"
+      },
+      "bundle": {
+        "app": "lemmy_notify.app"
+      }
+    },
+    "arch": {
+      "extends": "linux",
+      "dependencies": [
+        "gtk3",
+        "gcc-libs",
+        "libsecret",
+        "libayatana-appindicator",
+        "libnotify",
+        "xdg-utils"
+      ]
+    },
+    "nix": {
+      "extends": "linux",
+      "dependencies": [
+        "gtk3",
+        "glib",
+        "libsecret",
+        "libayatana-appindicator",
+        "libnotify",
+        "xdg-utils"
+      ]
+    }
+  },
+  "description": "Desktop notifications for Lemmy",
+  "profiles": {
+    "windows": {
+      "id": "lemmy-notify",
+      "name": "Lemmy Notify",
       "binary": "lemmy_notify",
       "platform-assets": {
         "windows/x86_64": "*-windows.zip"
+      }
+    },
+    "linux": {
+      "id": "lemmy-notify",
+      "name": "Lemmy Notify",
+      "binary": "lemmy_notify",
+      "platform-assets": {
+        "linux/x86_64": "*-linux.zip"
+      },
+      "bundle": {
+        "desktop-id": "com.arran4.lemmy.notification.lemmy_notify",
+        "icon": "data/flutter_assets/images/tray_icon.png",
+        "categories": "Network;Utility;",
+        "gtk": true
       }
     }
   }
