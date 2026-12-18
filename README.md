@@ -26,7 +26,14 @@
 ## Screenshots
 
 ### Main Interface
-![Main App Window](docs/img_1.png)
+![Main window with demo new posts, unread comments and message counts](docs/main-populated-new-posts-messages.png)
+
+<details>
+<summary>Dark theme</summary>
+
+![Main window in dark theme showing the same demo updates](docs/main-dark-theme.png)
+
+</details>
 
 ### System Tray & Menu
 ![Tray Icon and Menu](docs/img.png)
